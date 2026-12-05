@@ -60,6 +60,9 @@ class Lead:
     puntaje_prioridad: float
     puntaje_urgencia: Optional[float]
     registrado_en: object  # datetime
+    sentimiento: Optional[str] = None
+    score_sentimiento: Optional[float] = None
+    interes_usuario: Optional[str] = None
 
 
 @dataclass
@@ -93,15 +96,23 @@ RAZON_YA_ASIGNADO = "YA_ASIGNADO"
 # Funciones del Motor
 # ─────────────────────────────────────────────
 
-def ordenar_leads_por_prioridad(leads: List[Lead]) -> List[Lead]:
+def ordenar_leads_por_prioridad(
+    leads: List[Lead],
+    priorizar_sentimiento: bool = False,
+) -> List[Lead]:
     """
     Ordena leads por:
-    1. puntaje_prioridad DESC
-    2. puntaje_urgencia DESC (NULL al final)
-    3. registrado_en ASC
+    1. Si priorizar_sentimiento=True: (puntaje_prioridad + score_sentimiento * 15) DESC
+    2. puntaje_prioridad DESC
+    3. puntaje_urgencia DESC (NULL al final)
+    4. registrado_en ASC
     """
     def sort_key(lead: Lead) -> Tuple:
         urgencia = lead.puntaje_urgencia if lead.puntaje_urgencia is not None else -float("inf")
+        if priorizar_sentimiento:
+            boost = (lead.score_sentimiento or 0.0) * 15.0
+            prioridad_efectiva = lead.puntaje_prioridad + boost
+            return (-prioridad_efectiva, -lead.puntaje_prioridad, -urgencia, lead.registrado_en)
         return (-lead.puntaje_prioridad, -urgencia, lead.registrado_en)
 
     return sorted(leads, key=sort_key)
@@ -160,6 +171,7 @@ def simular_asignacion_leads(
     asesores: List[Asesor],
     cargas_iniciales: Optional[Dict[str, int]] = None,
     leads_ya_asignados: Optional[set] = None,
+    priorizar_sentimiento: bool = False,
 ) -> List[ResultadoAsignacion]:
     """
     Simula la asignación de leads a asesores siguiendo las reglas del MVP.
@@ -183,7 +195,7 @@ def simular_asignacion_leads(
         carga_memoria[asesor.asesor_id] = inicial
 
     # Ordenar leads por prioridad antes de procesar
-    leads_ordenados = ordenar_leads_por_prioridad(leads)
+    leads_ordenados = ordenar_leads_por_prioridad(leads, priorizar_sentimiento=priorizar_sentimiento)
 
     resultados: List[ResultadoAsignacion] = []
     ya_asignados_set = leads_ya_asignados or set()

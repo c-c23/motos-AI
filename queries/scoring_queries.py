@@ -189,3 +189,37 @@ def guardar_puntaje_v2_lead_trx(conn: psycopg.Connection, puntaje_v2_data: dict)
             """, data)
 
     return data
+
+
+def actualizar_sentimiento_extraccion(
+    conn: psycopg.Connection,
+    lead_id: str,
+    sentimiento: str | None,
+    score_sentimiento: float | None,
+    interes_usuario: str | None,
+    motivo_sentimiento: str | None,
+) -> None:
+    """
+    Actualiza los campos de análisis de sentimientos e interés en la extracción
+    más reciente del lead (`core.extracciones_ia`).
+    """
+    with conn.transaction():
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE core.extracciones_ia
+                SET
+                    sentimiento = %s,
+                    score_sentimiento = %s,
+                    interes_usuario = %s,
+                    motivo_sentimiento = %s
+                WHERE extraccion_id = (
+                    SELECT extraccion_id
+                    FROM core.extracciones_ia
+                    WHERE lead_id = %s
+                    ORDER BY extraido_en DESC NULLS LAST, extraccion_id DESC
+                    LIMIT 1
+                );
+                """,
+                (sentimiento, score_sentimiento, interes_usuario, motivo_sentimiento, lead_id),
+            )

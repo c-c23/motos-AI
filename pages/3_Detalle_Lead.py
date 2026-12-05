@@ -20,6 +20,7 @@ from queries.leads_queries import (
 )
 from styles.theme import (
     COLORS, badge_temperatura, badge_asignacion, badge_ia,
+    badge_sentimiento, badge_interes,
     get_global_css, section_header_html, info_field_html,
 )
 
@@ -105,6 +106,12 @@ estado_gestion = val("estado_gestion_normalizado")
 
 badge_temp_html = badge_temperatura(temperatura)
 badge_estado_asig_html = badge_asignacion(lead.get("estado_asignacion"))
+sent_val = (extraccion or {}).get("sentimiento") or lead.get("sentimiento")
+score_sent_val = (extraccion or {}).get("score_sentimiento") if extraccion else lead.get("score_sentimiento")
+interes_val = (extraccion or {}).get("interes_usuario") or lead.get("interes_usuario")
+motivo_sent_val = (extraccion or {}).get("motivo_sentimiento") or lead.get("motivo_sentimiento")
+badge_sent_html = badge_sentimiento(sent_val, score_sent_val)
+badge_int_html = badge_interes(interes_val)
 
 # Determinar color de borde según temperatura
 borde_temp = {
@@ -126,6 +133,8 @@ st.markdown(
                 margin-bottom:10px;line-height:1.2;">{nombre}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         {badge_temp_html}
+        {badge_sent_html}
+        {badge_int_html}
         {badge_estado_asig_html}
         <span style="font-size:0.72rem;color:{COLORS['text_muted']};">
             Score: <b style="color:{COLORS['text_main']};">{prioridad_str}</b>
@@ -298,6 +307,27 @@ else:
         unsafe_allow_html=True,
     )
 
+    # ── Tarjeta dedicada de Sentimiento e Interés ──
+    st.markdown(
+        f"""
+        <div style="background:{COLORS['bg_card']};border:1px solid {COLORS['border']};
+                    border-left:4px solid #10B981;border-radius:8px;padding:14px 18px;margin-top:10px;">
+          <div style="font-size:0.68rem;font-weight:700;text-transform:uppercase;
+                      letter-spacing:0.05em;color:{COLORS['text_muted']};margin-bottom:8px;">
+            Análisis de Sentimientos e Interés de Compra
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+            {badge_sent_html}
+            {badge_int_html}
+          </div>
+          <div style="font-size:0.84rem;color:{COLORS['text_main']};">
+            {motivo_sent_val or "Sin justificación de sentimiento registrada aún."}
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
 # ── Sección: Scoring ─────────────────────────────────────────────────────────
 st.markdown("<div style='margin-top:0.5rem;'></div>", unsafe_allow_html=True)
 st.markdown(section_header_html("Scoring operacional"), unsafe_allow_html=True)
@@ -355,9 +385,9 @@ with col_sc2:
 
 st.markdown("</div>", unsafe_allow_html=True)
 
-# ── Sección: Conversación e Historial en Tabs ─────────────────────────────────
+# ── Sección: Conversación, RAG e Historial en Tabs ───────────────────────────
 st.markdown("<div style='margin-top:1rem;'></div>", unsafe_allow_html=True)
-tab_conv, tab_hist = st.tabs(["💬 Conversación", "📅 Historial de eventos"])
+tab_conv, tab_rag, tab_hist = st.tabs(["💬 Conversación", "📚 Asistente RAG (PDFs)", "📅 Historial de eventos"])
 
 with tab_conv:
     if not mensajes:
@@ -383,6 +413,41 @@ with tab_conv:
                     st.write(f"**{remitente}:** {texto}")
                     if hora_str:
                         st.caption(hora_str)
+
+with tab_rag:
+    st.markdown(
+        f"<div style='font-size:0.84rem;color:{COLORS['text_muted']};margin-bottom:10px;'>"
+        f"Consulta semántica sobre fichas técnicas, financiación y manejo de objeciones indexados con LlamaParse + pgvector.</div>",
+        unsafe_allow_html=True,
+    )
+    sku_rag = lead.get("sku_motocicleta")
+    obj_rag = (extraccion or {}).get("objecion_principal")
+    pregunta_default = (
+        f"Ficha técnica, consumo, garantía y argumentos de venta para {sku_rag}"
+        if sku_rag else "Requisitos de financiación, promociones vigentes y sedes para test drive"
+    )
+    if obj_rag:
+        pregunta_default += f" considerando objeción: {obj_rag}"
+
+    consulta_rag = st.text_input("Consulta para el asesor (RAG)", value=pregunta_default, key=f"rag_q_{lead_id}")
+    if st.button("🔎 Buscar en base vectorial (pgvector)", key=f"rag_btn_{lead_id}"):
+        try:
+            from services.rag_service import responder_consulta_comercial
+            with get_connection() as conn:
+                res_rag = responder_consulta_comercial(
+                    conn=conn,
+                    pregunta=consulta_rag,
+                    sku_motocicleta=sku_rag,
+                )
+            st.info(res_rag["respuesta"])
+            if res_rag["fuentes"]:
+                with st.expander(f"Fragmentos recuperados ({len(res_rag['fuentes'])})"):
+                    for f in res_rag["fuentes"]:
+                        st.markdown(f"**{f['fuente_pdf']}** · {f.get('titulo_seccion') or ''} · Similitud: `{f.get('similitud')}`")
+                        st.markdown(f["contenido_md"])
+                        st.divider()
+        except Exception as exc:
+            st.warning(f"No fue posible consultar pgvector (verifica que hayas ejecutado scripts/ingest_pdfs.py): {exc}")
 
 with tab_hist:
     if not eventos:

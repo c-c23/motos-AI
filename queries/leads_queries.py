@@ -49,6 +49,10 @@ SQL_BANDEJA_SELECT = f"""
             e.objecion_principal,
             e.solicita_cotizacion,
             e.solicita_cita,
+            e.sentimiento,
+            e.score_sentimiento,
+            e.interes_usuario,
+            e.motivo_sentimiento,
             e.modelo_extraccion,
             e.version_extraccion,
             e.extraccion_id,
@@ -83,6 +87,10 @@ SQL_BANDEJA_SELECT = f"""
                 ei.objecion_principal,
                 ei.solicita_cotizacion,
                 ei.solicita_cita,
+                ei.sentimiento,
+                ei.score_sentimiento,
+                ei.interes_usuario,
+                ei.motivo_sentimiento,
                 ei.modelo_extraccion,
                 ei.version_extraccion
             FROM core.extracciones_ia ei
@@ -138,6 +146,8 @@ def get_leads_bandeja(
     canal: str | None = None,
     sku: str | None = None,
     temperatura: str | None = None,
+    sentimiento: str | None = None,
+    interes_usuario: str | None = None,
     asesor_id: str | None = None,
     asignacion: str | None = None,
     busqueda: str | None = None,
@@ -192,6 +202,14 @@ def get_leads_bandeja(
         where_clauses.append("LOWER(p.temperatura) = LOWER(%s)")
         params.append(temperatura)
 
+    if sentimiento:
+        where_clauses.append("LOWER(e.sentimiento) = LOWER(%s)")
+        params.append(sentimiento)
+
+    if interes_usuario:
+        where_clauses.append("LOWER(e.interes_usuario) = LOWER(%s)")
+        params.append(interes_usuario)
+
     if asesor_id:
         where_clauses.append("a.asesor_id = %s")
         params.append(asesor_id)
@@ -219,6 +237,19 @@ def get_leads_bandeja(
     elif ordenar_por == "urgencia":
         sql_base += (
             " ORDER BY p.puntaje_urgencia DESC NULLS LAST,"
+            " p.puntaje_prioridad DESC NULLS LAST,"
+            " l.registrado_en ASC NULLS LAST"
+        )
+    elif ordenar_por == "prioridad_sentimiento":
+        sql_base += (
+            " ORDER BY"
+            " (COALESCE(p.puntaje_prioridad, 0) + COALESCE(e.score_sentimiento, 0) * 15) DESC,"
+            " CASE"
+            " WHEN LOWER(e.interes_usuario) = 'muy_interesado' THEN 4"
+            " WHEN LOWER(e.interes_usuario) = 'interesado' THEN 3"
+            " WHEN LOWER(e.interes_usuario) = 'tibio' THEN 2"
+            " WHEN LOWER(e.interes_usuario) = 'desinteresado' THEN 1"
+            " ELSE 0 END DESC,"
             " p.puntaje_prioridad DESC NULLS LAST,"
             " l.registrado_en ASC NULLS LAST"
         )
@@ -301,6 +332,10 @@ def get_extracciones_lead(conn: psycopg.Connection, lead_id: str) -> dict | None
                 objecion_principal,
                 solicita_cotizacion,
                 solicita_cita,
+                sentimiento,
+                score_sentimiento,
+                interes_usuario,
+                motivo_sentimiento,
                 modelo_extraccion,
                 version_extraccion,
                 extraido_en
@@ -432,6 +467,26 @@ def get_valores_filtros(conn: psycopg.Connection) -> dict:
         )
         modelos = [r["texto_modelo_original"] for r in cur.fetchall()]
 
+        cur.execute(
+            """
+            SELECT DISTINCT sentimiento
+            FROM core.extracciones_ia
+            WHERE sentimiento IS NOT NULL
+            ORDER BY 1
+            """
+        )
+        sentimientos = [r["sentimiento"] for r in cur.fetchall()]
+
+        cur.execute(
+            """
+            SELECT DISTINCT interes_usuario
+            FROM core.extracciones_ia
+            WHERE interes_usuario IS NOT NULL
+            ORDER BY 1
+            """
+        )
+        intereses = [r["interes_usuario"] for r in cur.fetchall()]
+
     return {
         "canales": canales,
         "temperaturas": temperaturas,
@@ -442,6 +497,8 @@ def get_valores_filtros(conn: psycopg.Connection) -> dict:
         "estados_normalizados": estados_normalizados,
         "skus": skus,
         "modelos": modelos,
+        "sentimientos": sentimientos,
+        "intereses": intereses,
     }
 
 

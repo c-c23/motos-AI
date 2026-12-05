@@ -92,7 +92,6 @@ if False:  # Reemplazado por la identidad global del sidebar en styles/theme.py.
             <div style="font-size: 20px; background: #1E293B; padding: 6px; border-radius: 8px;">🏍️</div>
             <div>
                 <div style="color: #F8FAFC; font-size: 1rem; font-weight: 700; line-height: 1.2;">Motos AI Leads</div>
-                <div style="display: inline-block; background-color: #0284C7; color: #E0F2FE; font-size: 0.625rem; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-top: 3px;">CRM INTELLIGENCE</div>
             </div>
         </div>
     </div>
@@ -124,9 +123,8 @@ st.markdown(
     <section class="home-hero">
       <div>
         <div class="home-title">Motos AI Leads</div>
-        <div class="home-subtitle">Plataforma de priorización inteligente de leads comerciales y asignación automatizada.</div>
+        <div class="home-subtitle">Plataforma de priorización de leads y asignación automatizada.</div>
       </div>
-      <div class="hero-tag">⚡ Operational Pipeline</div>
     </section>
     """,
     unsafe_allow_html=True,
@@ -194,7 +192,6 @@ st.markdown("<div style='height:1.7rem'></div>", unsafe_allow_html=True)
 st.markdown('<div class="section-label">Módulos principales</div>', unsafe_allow_html=True)
 
 accesos = [
-    ("📊", "Dashboard", "Métricas consolidadas, analítica por punto de venta y tendencias.", "Dashboard", "Ver Dashboard  ➔"),
     ("📋", "Bandeja Leads", "Filtra, prioriza y consulta la lista completa de prospectos activos.", "Leads", "Ir a Bandeja  ➔"),
     ("🔍", "Detalle Lead", "Ficha 360°, extracción IA, histórico de scoring y asignación.", "Detalle_Lead", "Consultar Lead  ➔"),
     ("💬", "Simulador WhatsApp", "Prueba el flujo de ingesta, extracción e integración con WhatsApp.", "Simulador_Telegram", "Abrir Simulador  ➔"),

@@ -7,7 +7,10 @@ import streamlit as st
 
 from database import get_connection
 from queries.leads_queries import get_leads_bandeja, get_valores_filtros
-from styles.theme import COLORS, badge_temperatura, badge_asignacion, get_global_css
+from styles.theme import (
+    COLORS, badge_temperatura, badge_asignacion,
+    badge_sentimiento, badge_interes, get_global_css,
+)
 
 st.set_page_config(page_title="Leads — Motos AI Leads", page_icon="📋", layout="wide")
 st.markdown(get_global_css(), unsafe_allow_html=True)
@@ -298,8 +301,7 @@ st.markdown(
         <div class="leads-hero-eyebrow">Inbox comercial</div>
         <div class="leads-hero-title">Bandeja de leads</div>
         <div class="leads-hero-sub">
-          Leads ordenados por prioridad operacional. Aplica filtros, selecciona un registro
-          y abre la ficha completa. Esta vista no recalcula scores ni asigna leads.
+          Leads ordenados por prioridad operacional.
         </div>
       </div>
       <div class="leads-hero-badge">📋 Solo lectura</div>
@@ -387,6 +389,25 @@ with st.sidebar:
     st.markdown(
         "<div style='font-size:0.68rem;font-weight:700;text-transform:uppercase;"
         "letter-spacing:0.07em;color:#64748B;margin:0.9rem 0 0.25rem;'>"
+        "Sentimiento e Interés</div>",
+        unsafe_allow_html=True,
+    )
+    sentimientos_disp = opciones.get("sentimientos") or ["positivo", "neutral", "negativo", "frustrado"]
+    intereses_disp = opciones.get("intereses") or ["muy_interesado", "interesado", "tibio", "desinteresado"]
+    sentimiento_filtro = st.selectbox("Sentimiento", ["Todos"] + sentimientos_disp)
+    interes_filtro = st.selectbox("Interés percibido", ["Todos"] + intereses_disp)
+
+    orden_opciones = {
+        "Prioridad + Sentimiento (Recomendado)": "prioridad_sentimiento",
+        "Solo Score V2": "prioridad",
+        "Urgencia": "urgencia",
+        "Más recientes": "reciente",
+    }
+    orden_label = st.selectbox("Ordenar por", list(orden_opciones.keys()), index=0)
+
+    st.markdown(
+        "<div style='font-size:0.68rem;font-weight:700;text-transform:uppercase;"
+        "letter-spacing:0.07em;color:#64748B;margin:0.9rem 0 0.25rem;'>"
         "Más filtros</div>",
         unsafe_allow_html=True,
     )
@@ -407,9 +428,12 @@ filtros = {
     "asesor_id": asesores_map.get(asesor_label),
     "canal": None if canal == "Todos" else canal,
     "temperatura": None if temperatura == "Todas" else temperatura,
+    "sentimiento": None if sentimiento_filtro == "Todos" else sentimiento_filtro,
+    "interes_usuario": None if interes_filtro == "Todos" else interes_filtro,
     "estado_gestion": None if estado == "Todos" else estado,
     "asignacion": None if asignacion == "Todas" else asignacion,
     "sku": None if modelo == "Todos" else modelo,
+    "ordenar_por": orden_opciones[orden_label],
 }
 
 try:
@@ -435,6 +459,7 @@ n_crit  = contar("temperatura", "Crítico")
 n_alto  = contar("temperatura", "Alto")
 n_medio = contar("temperatura", "Medio")
 n_bajo  = contar("temperatura", "Bajo")
+n_pos   = contar("sentimiento", "positivo")
 n_asig  = contar("estado_asignacion", "ASIGNADO")
 n_sin   = contar("estado_asignacion", "SIN ASIGNAR")
 
@@ -444,6 +469,7 @@ chips = (
     f'<span class="chip"><span class="chip-dot" style="background:{c["alto_dot"]};"></span>{n_alto:,} alto</span>'
     f'<span class="chip"><span class="chip-dot" style="background:{c["medio_dot"]};"></span>{n_medio:,} medio</span>'
     f'<span class="chip"><span class="chip-dot" style="background:{c["bajo_dot"]};"></span>{n_bajo:,} bajo</span>'
+    f'<span class="chip"><span class="chip-dot" style="background:#10B981;"></span>{n_pos:,} sent. positivo</span>'
     f'<span class="chip"><span class="chip-dot" style="background:{c["asignado_fg"]};"></span>{n_asig:,} asignados</span>'
     f'<span class="chip"><span class="chip-dot" style="background:{c["sinasig_fg"]};"></span>{n_sin:,} sin asignar</span>'
 )
@@ -452,7 +478,7 @@ st.markdown(
     f"""
     <div class="leads-toolbar">
       <div class="leads-count">{n_total:,} leads
-        <span> · ordenados por prioridad, urgencia y fecha de registro</span>
+        <span> · orden: {html.escape(orden_label.lower())}</span>
       </div>
       <div class="leads-chips">{chips}</div>
     </div>
@@ -507,12 +533,35 @@ df["asig_display"] = df["estado_asignacion"].map(
     lambda a: asig_emoji_map.get(str(a).upper(), a) if pd.notna(a) else "○ Sin asignar"
 )
 
+sent_emoji_map = {
+    "positivo":      "😊 Positivo",
+    "neutral":       "😐 Neutral",
+    "negativo":      "😟 Negativo",
+    "frustrado":     "😤 Frustrado",
+    "indeterminado": "—",
+}
+interes_emoji_map = {
+    "muy_interesado": "🔥 Muy interesado",
+    "interesado":     "👍 Interesado",
+    "tibio":          "🌤 Tibio",
+    "desinteresado":  "❄️ Desinteresado",
+    "indeterminado":  "—",
+}
+df["sent_display"] = df.get("sentimiento", pd.Series(dtype=object)).map(
+    lambda s: sent_emoji_map.get(str(s).lower(), "—") if pd.notna(s) else "—"
+)
+df["interes_display"] = df.get("interes_usuario", pd.Series(dtype=object)).map(
+    lambda i: interes_emoji_map.get(str(i).lower(), "—") if pd.notna(i) else "—"
+)
+
 vista = df[
     [
         "lead_id",
         "nombre_cliente",
         "temp_display",
         "puntaje_prioridad",
+        "sent_display",
+        "interes_display",
         "estado_gestion_normalizado",
         "asig_display",
         "asesor_mostrar",
@@ -528,6 +577,8 @@ vista = df[
         "nombre_cliente":            "Nombre",
         "temp_display":              "Temperatura",
         "puntaje_prioridad":         "Score",
+        "sent_display":              "Sentimiento",
+        "interes_display":           "Interés",
         "estado_gestion_normalizado":"Estado",
         "asig_display":              "Asignación",
         "asesor_mostrar":            "Asesor",
@@ -609,6 +660,16 @@ with st.container(key="bandeja-tabla"):
                 help="Puntaje de prioridad operacional (0–100). Tabla ordenada descendente.",
                 width="small",
             ),
+            "Sentimiento": st.column_config.TextColumn(
+                "Sentimiento",
+                width="small",
+                help="Sentimiento emocional detectado en el lead",
+            ),
+            "Interés": st.column_config.TextColumn(
+                "Interés",
+                width="small",
+                help="Nivel de interés comercial percibido",
+            ),
             "Estado": st.column_config.TextColumn(
                 "Estado",
                 width="small",
@@ -666,6 +727,8 @@ if seleccion:
 
     temp_badge_html = badge_temperatura(fila.get("temperatura"))
     asig_badge_html = badge_asignacion(fila.get("estado_asignacion"))
+    sent_badge_html = badge_sentimiento(fila.get("sentimiento"), fila.get("score_sentimiento"))
+    int_badge_html  = badge_interes(fila.get("interes_usuario"))
 
     with st.container(key="lead-seleccion"):
         st.markdown(
@@ -676,6 +739,8 @@ if seleccion:
               <span style="font-size:.75rem;font-weight:600;color:#0369A1;">#{lead_id_safe}</span>
               <span class="leads-select-sep">·</span>
               {temp_badge_html}
+              {sent_badge_html}
+              {int_badge_html}
               {asig_badge_html}
               <span class="leads-select-sep">·</span>
               <span>Score&nbsp;<strong style="color:#0C4A6E;">{html.escape(score_txt)}</strong></span>

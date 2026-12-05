@@ -123,13 +123,21 @@ def guardar_lead_completo_trx(
                 INSERT INTO core.extracciones_ia (
                     lead_id, conversacion_id, sku_motocicleta, pago_inicial,
                     metodo_pago, intencion_declarada, objecion_principal,
-                    solicita_cotizacion, solicita_cita, modelo_extraccion, version_extraccion
+                    solicita_cotizacion, solicita_cita, modelo_extraccion, version_extraccion,
+                    sentimiento, score_sentimiento, interes_usuario, motivo_sentimiento
                 ) VALUES (
                     %(lead_id)s, %(conversacion_id)s, %(sku_motocicleta)s, %(pago_inicial)s,
                     %(metodo_pago)s, %(intencion_declarada)s, %(objecion_principal)s,
-                    %(solicita_cotizacion)s, %(solicita_cita)s, %(modelo_extraccion)s, %(version_extraccion)s
+                    %(solicita_cotizacion)s, %(solicita_cita)s, %(modelo_extraccion)s, %(version_extraccion)s,
+                    %(sentimiento)s, %(score_sentimiento)s, %(interes_usuario)s, %(motivo_sentimiento)s
                 );
-            """, extraccion_data)
+            """, {
+                "sentimiento": None,
+                "score_sentimiento": None,
+                "interes_usuario": None,
+                "motivo_sentimiento": None,
+                **extraccion_data,
+            })
 
     return {
         "lead_id": lead_data["lead_id"],

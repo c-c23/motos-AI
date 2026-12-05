@@ -357,6 +357,39 @@ def badge_ia() -> str:
     return _badge("IA", COLORS["ia_bg"], COLORS["ia_fg"])
 
 
+def badge_sentimiento(sentimiento: str | None, score: float | None = None) -> str:
+    """Badge HTML coloreado según el sentimiento del lead."""
+    s = (sentimiento or "").strip().lower()
+    score_txt = f" ({float(score):+.2f})" if score is not None else ""
+    mapa = {
+        "positivo":      (f"Positivo{score_txt}",      "#ECFDF5", "#047857", "#10B981"),
+        "neutral":       (f"Neutral{score_txt}",       "#F1F5F9", "#475569", "#94A3B8"),
+        "negativo":      (f"Negativo{score_txt}",      "#FEF2F2", "#B91C1C", "#EF4444"),
+        "frustrado":     (f"Frustrado{score_txt}",     "#FFF1F2", "#9F1239", "#F43F5E"),
+        "indeterminado": ("Sin análisis",              "#F4F6F9", "#95A5A6", None),
+    }
+    if s in mapa:
+        text, bg, fg, dot = mapa[s]
+        return _badge(text, bg, fg, dot)
+    return _badge("Sin sentimiento", COLORS["noscore_bg"], COLORS["noscore_fg"])
+
+
+def badge_interes(interes: str | None) -> str:
+    """Badge HTML coloreado según el nivel de interés comercial percibido."""
+    i = (interes or "").strip().lower()
+    mapa = {
+        "muy_interesado": ("Muy interesado", "#ECFDF5", "#065F46", "#059669"),
+        "interesado":     ("Interesado",     "#EFF6FF", "#1D4ED8", "#3B82F6"),
+        "tibio":          ("Tibio",          "#FEFCE8", "#A16207", "#EAB308"),
+        "desinteresado":  ("Desinteresado",  "#FEF2F2", "#991B1B", "#DC2626"),
+        "indeterminado":  ("Sin evaluar",    "#F4F6F9", "#95A5A6", None),
+    }
+    if i in mapa:
+        text, bg, fg, dot = mapa[i]
+        return _badge(text, bg, fg, dot)
+    return _badge("Sin evaluar", COLORS["noscore_bg"], COLORS["noscore_fg"])
+
+
 def kpi_card_html(
     value: str,
     label: str,

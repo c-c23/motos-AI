@@ -105,6 +105,9 @@ def guardar_conversacion_simulada(
         pago_inicial_val = extraccion.get("pago_inicial")
         pago_inicial_sql = pago_inicial_val if isinstance(pago_inicial_val, (int, float)) else None
 
+        from ai.gemini_extractor import analizar_sentimiento_reglas
+        sent_inicial = analizar_sentimiento_reglas(messages, extraccion)
+
         extraccion_data = {
             "lead_id": lead_id,
             "conversacion_id": conv_id,
@@ -116,7 +119,11 @@ def guardar_conversacion_simulada(
             "solicita_cotizacion": extraccion.get("solicita_cotizacion"),
             "solicita_cita": extraccion.get("solicita_cita"),
             "modelo_extraccion": "reglas",
-            "version_extraccion": "v1.0",
+            "version_extraccion": "v1.1",
+            "sentimiento": sent_inicial["sentimiento"],
+            "score_sentimiento": sent_inicial["score_sentimiento"],
+            "interes_usuario": sent_inicial["interes_usuario"],
+            "motivo_sentimiento": sent_inicial["motivo_sentimiento"],
         }
 
         # 4. Ejecutar transacción Fase 3

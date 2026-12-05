@@ -25,6 +25,7 @@ from queries.scoring_queries import (
     get_lead_data_for_scoring,
     guardar_puntaje_lead_trx,
     guardar_puntaje_v2_lead_trx,
+    actualizar_sentimiento_extraccion,
 )
 
 # Cargar artefacto de Regresión Logística V1 si existe
@@ -700,7 +701,12 @@ def evaluar_y_guardar_scoring_v2_lead(
             modelo_extraccion=modelo_extraccion,
         )
 
-        # 6. Construir estructura de razones trazable
+        # 6. Construir estructura de razones trazable (incluye sentimiento informativo)
+        sentimiento_val = getattr(sem, "sentimiento", None) if sem is not None else None
+        score_sent_val = getattr(sem, "score_sentimiento", None) if sem is not None else None
+        interes_val = getattr(sem, "interes_usuario", None) if sem is not None else None
+        motivo_sent_val = getattr(sem, "motivo_sentimiento", None) if sem is not None else None
+
         razones_completas = {
             "modelo": "hybrid_gemini",
             "version": "v2.0",
@@ -709,7 +715,11 @@ def evaluar_y_guardar_scoring_v2_lead(
             "puntaje_v2": res_v2["puntaje_v2"],
             "temperatura_v2": res_v2["temperatura_v2"],
             "modelo_extraccion": res_v2["modelo_extraccion"],
-            "version_extraccion": "1.0",
+            "version_extraccion": "1.1",
+            "sentimiento": sentimiento_val,
+            "score_sentimiento": score_sent_val,
+            "interes_usuario": interes_val,
+            "motivo_sentimiento": motivo_sent_val,
             "razones_v1": res_v2.get("razones_v1") or res_v1.get("razones"),
             "razones_semanticas": res_v2.get("razones_semanticas", []),
         }
@@ -728,6 +738,18 @@ def evaluar_y_guardar_scoring_v2_lead(
 
         # 7. Persistir atómicamente en PostgreSQL
         guardado = guardar_puntaje_v2_lead_trx(c, payload_puntaje)
+        if sem is not None and sentimiento_val:
+            try:
+                actualizar_sentimiento_extraccion(
+                    c,
+                    lead_id=lead_id,
+                    sentimiento=sentimiento_val,
+                    score_sentimiento=score_sent_val,
+                    interes_usuario=interes_val,
+                    motivo_sentimiento=motivo_sent_val,
+                )
+            except Exception as exc:
+                logger.warning("No se pudo actualizar sentimiento en extracciones_ia para %s: %s", lead_id, exc)
         return guardado
 
     if conn is not None:

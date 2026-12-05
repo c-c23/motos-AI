@@ -17,7 +17,11 @@ from queries.leads_queries import get_catalogo_motocicletas
 from services.extraction_service import extract_conversation
 from services.persistence_service import guardar_conversacion_simulada
 from services.conversation_engine import process_turn, EstadoConversacional, build_extraction_view
-from styles.theme import COLORS, badge_temperatura, badge_asignacion, get_global_css
+from ai.gemini_extractor import analizar_sentimiento_reglas
+from styles.theme import (
+    COLORS, badge_temperatura, badge_asignacion,
+    badge_sentimiento, badge_interes, get_global_css,
+)
 
 # ──────────────────────────────────────────────
 # Configuración de página y estilos
@@ -442,6 +446,7 @@ estado_actual = EstadoConversacional.from_dict(estado_dict) if estado_dict else 
 
 raw_nlp = extract_conversation(mensajes, catalogo) if mensajes else {}
 extraccion = build_extraction_view(estado_actual, raw_nlp) if mensajes else {}
+sentimiento_live = analizar_sentimiento_reglas(mensajes, extraccion) if mensajes else {}
 
 sku_detectado = extraccion.get("sku_motocicleta")
 pago_detectado = extraccion.get("pago_inicial")
@@ -596,6 +601,15 @@ with col_chat:
             score_str = f"{float(score_num):.2f}" if score_num is not None else "—"
             temp_val = sc.get("temperatura")
             badge_temp_html = badge_temperatura(temp_val)
+            raz_g = sc.get("razones") or {}
+            if isinstance(raz_g, str):
+                import json as _json
+                try:
+                    raz_g = _json.loads(raz_g)
+                except Exception:
+                    raz_g = {}
+            badge_sent_g = badge_sentimiento(raz_g.get("sentimiento"), raz_g.get("score_sentimiento"))
+            badge_int_g = badge_interes(raz_g.get("interes_usuario"))
 
             st.markdown(
                 f"""
@@ -611,6 +625,8 @@ with col_chat:
                     <span>Score V2: <strong>{score_str}</strong></span>
                     <span>·</span>
                     {badge_temp_html}
+                    {badge_sent_g}
+                    {badge_int_g}
                   </div>
                   <div style="font-size: .75rem; color: #047857;">
                     El lead ya se encuentra disponible en la <b>Bandeja de Leads</b> y en el <b>Dashboard operativo</b>.
@@ -790,15 +806,50 @@ with col_ia:
             unsafe_allow_html=True,
         )
 
+    # 6. Sentimiento e Interés en Tiempo Real
+    if sentimiento_live:
+        b_sent = badge_sentimiento(sentimiento_live.get("sentimiento"), sentimiento_live.get("score_sentimiento"))
+        b_int = badge_interes(sentimiento_live.get("interes_usuario"))
+        motivo_s = html.escape(str(sentimiento_live.get("motivo_sentimiento") or ""))
+        st.markdown(
+            f"""
+            <div class="ia-entity-card detected">
+              <div class="ia-entity-label">💚 Sentimiento e Interés del Usuario</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px;">{b_sent}{b_int}</div>
+              <div style="font-size:.74rem;color:#475569;">{motivo_s}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
     # Pie explicativo de extracción
     st.markdown(
         """
         <div style="margin-top:12px; padding-top:10px; border-top:1px solid #F1F5F9;
                     display:flex; justify-content:space-between; align-items:center; font-size:.72rem; color:#94A3B8;">
-          <span>Pipeline: <code>extract_conversation</code></span>
+          <span>Pipeline: <code>extract_conversation + sentimiento</code></span>
           <span>Preservación NULL: <code>Estricta</code></span>
         </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
+
+    with st.expander("📚 Consultar Base de Conocimiento (LlamaParse + pgvector)", expanded=False):
+        q_sim = st.text_input(
+            "Pregunta técnica, de financiación o sedes",
+            placeholder="Ej: ¿Qué consumo tiene la Pulsar NS 160 o requisitos de crédito?",
+            key="sim_rag_query",
+        )
+        if st.button("Buscar en PDFs indexados", key="sim_rag_btn") and q_sim.strip():
+            try:
+                from services.rag_service import responder_consulta_comercial
+                with get_connection() as conn:
+                    r_rag = responder_consulta_comercial(
+                        conn=conn,
+                        pregunta=q_sim.strip(),
+                        sku_motocicleta=sku_detectado,
+                    )
+                st.info(r_rag["respuesta"])
+            except Exception as exc:
+                st.warning(f"No disponible aún (ejecuta scripts/ingest_pdfs.py): {exc}")

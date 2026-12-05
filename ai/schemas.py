@@ -1,7 +1,8 @@
 """
 ai/schemas.py
 -------------
-Esquemas Pydantic para la extracción y análisis semántico de conversaciones.
+Esquemas Pydantic para la extracción y análisis semántico de conversaciones,
+incluyendo análisis de sentimientos e interés percibido del prospecto.
 """
 
 from typing import Literal, Optional, List
@@ -19,12 +20,20 @@ FaseEmbudoType = Literal[
     "compra",
     "indeterminada"
 ]
+SentimientoType = Literal["positivo", "neutral", "negativo", "frustrado", "indeterminado"]
+InteresUsuarioType = Literal[
+    "muy_interesado",
+    "interesado",
+    "tibio",
+    "desinteresado",
+    "indeterminado"
+]
 
 
 class AnalisisSemantico(BaseModel):
     """
-    Esquema validado por Pydantic que captura señales semánticas
-    extraídas por Gemini desde el texto de la conversación.
+    Esquema validado por Pydantic que captura señales semánticas,
+    sentimiento e interés percibido extraídos por Gemini o por reglas.
     """
     model_config = ConfigDict(extra="forbid")
 
@@ -65,6 +74,24 @@ class AnalisisSemantico(BaseModel):
         ge=0.0,
         le=1.0,
         description="Nivel de confianza global del análisis semántico entre 0.0 y 1.0"
+    )
+    sentimiento: SentimientoType = Field(
+        default="indeterminado",
+        description="Tono emocional predominante del cliente: positivo, neutral, negativo, frustrado, indeterminado"
+    )
+    score_sentimiento: float = Field(
+        default=0.0,
+        ge=-1.0,
+        le=1.0,
+        description="Polaridad de sentimiento de -1.0 (muy negativo/frustrado) a +1.0 (muy positivo/entusiasta)"
+    )
+    interes_usuario: InteresUsuarioType = Field(
+        default="indeterminado",
+        description="Nivel de interés real percibido: muy_interesado, interesado, tibio, desinteresado, indeterminado"
+    )
+    motivo_sentimiento: Optional[str] = Field(
+        default=None,
+        description="Breve justificación basada en expresiones reales del cliente sobre su sentimiento e interés"
     )
 
 
